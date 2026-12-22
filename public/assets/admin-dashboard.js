@@ -51,7 +51,68 @@ function inlineConfirm(btn) {
     return false;
 }
 
+// ── Edit dialog ───────────────────────────────────────────────────────────────
+
+function initEditModal() {
+    var modal   = document.getElementById('edit-modal');
+    var expires = document.getElementById('edit-expires');
+    var max     = document.getElementById('edit-max');
+    var chips   = modal.querySelectorAll('[data-add-days]');
+    var opener  = null;
+    var current = '';
+
+    function clearChips() {
+        chips.forEach(function(c) { c.classList.remove('active'); });
+    }
+
+    function close() {
+        modal.classList.remove('is-open');
+        if (opener) opener.focus();
+    }
+
+    // Extends from the current expiry date, or from today if already expired
+    function addDays(days) {
+        var base = current > expires.min ? current : expires.min;
+        var d = new Date(base + 'T00:00:00Z');
+        d.setUTCDate(d.getUTCDate() + days);
+        var iso = d.toISOString().slice(0, 10);
+        return iso > expires.max ? expires.max : iso;
+    }
+
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('.edit-btn');
+        if (!btn) return;
+        opener  = btn;
+        current = btn.dataset.expires;
+        document.getElementById('edit-token').value = btn.dataset.token;
+        document.getElementById('edit-name').textContent = btn.dataset.name;
+        document.getElementById('edit-count').textContent = btn.dataset.count;
+        expires.value = current;
+        max.value = btn.dataset.max;
+        clearChips();
+        modal.classList.add('is-open');
+        expires.focus();
+    });
+
+    chips.forEach(function(chip) {
+        chip.addEventListener('click', function() {
+            expires.value = addDays(parseInt(chip.dataset.addDays, 10));
+            clearChips();
+            chip.classList.add('active');
+        });
+    });
+
+    expires.addEventListener('input', clearChips);
+    document.getElementById('edit-cancel').addEventListener('click', close);
+    modal.addEventListener('mousedown', function(e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+    initEditModal();
+
     document.addEventListener('click', function(e) {
         var btn = e.target.closest('.copy-btn');
         if (btn) { copyLink(btn); return; }

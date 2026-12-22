@@ -1440,3 +1440,16 @@ body.dl-page {
 }
 .copy-btn { cursor: pointer; }
 .copy-btn.copied { color: #0F5132 !important; }
+
+/* Edit dialog on the dashboard */
+.edit-name {
+    margin: 0 0 1rem;
+    font-weight: 600;
+    color: var(--color-navy);
+    overflow-wrap: anywhere;
+}
+.edit-chips {
+    display: flex;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+}

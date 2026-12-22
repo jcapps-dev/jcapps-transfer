@@ -43,6 +43,11 @@ if (is_dir(STORAGE_DIR)) {
     }
 }
 
+// Expiry date bounds for the edit dialog
+$tz       = new DateTimeZone(date_default_timezone_get());
+$date_min = new DateTimeImmutable('today', $tz);
+$date_max = $date_min->modify('+365 days');
+
 // Flash-Nachrichten
 $flash = flash_get();
 
@@ -268,6 +273,15 @@ if (is_file($_cache_file)) {
                                                     title="Revoke" data-confirm="Revoke transfer?"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg><span class="btn-label">Revoke</span></button>
                                         </form>
                                         <?php endif; ?>
+                                        <?php if ($status !== 'revoked'): ?>
+                                        <button type="button" class="btn btn-sm btn-ghost edit-btn"
+                                                title="Edit"
+                                                data-token="<?= htmlspecialchars($t['token'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-name="<?= htmlspecialchars($filename, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-expires="<?= (new DateTimeImmutable($t['expires_at']))->setTimezone($tz)->format('Y-m-d') ?>"
+                                                data-max="<?= $dl_max !== null ? (int)$dl_max : '' ?>"
+                                                data-count="<?= $dl_count ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span class="btn-label">Edit</span></button>
+                                        <?php endif; ?>
                                         <form method="POST" action="delete.php" style="display:inline;">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="token" value="<?= htmlspecialchars($t['token'], ENT_QUOTES, 'UTF-8') ?>">
@@ -295,6 +309,38 @@ if (is_file($_cache_file)) {
             </div>
         </footer>
     </div>
+</div>
+
+<div class="modal-overlay" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <form method="POST" action="edit.php" class="modal-box">
+        <?= csrf_field() ?>
+        <input type="hidden" name="token" id="edit-token">
+        <div class="modal-header"><h3 id="edit-title">Edit transfer</h3></div>
+        <div class="modal-body">
+            <p id="edit-name" class="edit-name"></p>
+            <div class="form-group">
+                <label for="edit-expires">Valid until</label>
+                <input type="date" name="expires_date" id="edit-expires" class="form-control" required
+                       min="<?= $date_min->format('Y-m-d') ?>" max="<?= $date_max->format('Y-m-d') ?>">
+                <div class="edit-chips">
+                    <?php foreach ([7, 14, 30] as $_d): ?>
+                    <button type="button" class="chip" data-add-days="<?= $_d ?>">+<?= $_d ?> days</button>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="edit-max">Maximum downloads</label>
+                <input type="number" name="max_downloads" id="edit-max" class="form-control"
+                       placeholder="Empty = unlimited" min="1" max="9999">
+                <div class="form-hint">Downloads so far: <span id="edit-count"></span></div>
+            </div>
+            <div class="form-hint">💡 Link and password stay the same.</div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-ghost" id="edit-cancel">Cancel</button>
+            <button type="submit" class="btn btn-sm">Save</button>
+        </div>
+    </form>
 </div>
 
 <script src="../assets/admin-dashboard.js"></script>

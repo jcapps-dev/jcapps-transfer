@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.0] — 2026-12-22
+
+### Feature
+
+- **Edit existing transfers:** expiry date and download limit can now be changed from the dashboard after a transfer has been created. Link and password stay the same, so recipients do not need a new e-mail. Expired transfers can be reactivated until the cleanup job removes them; revoked transfers stay revoked. Changes are logged.
+
 ## [1.3.13] — 2026-11-04
 
 ### Improvement

@@ -17,6 +17,7 @@ Self-hosted file sharing. Upload a file, get a link, the recipient downloads wit
 - **Secure download links** — 256-bit random tokens, optional password protection, short URLs (`/dl/abc12345`)
 - **Auto-expiry** — links expire after a configurable number of days
 - **Download limit** — optionally lock a link after N downloads
+- **Edit transfers** — change expiry date or download limit later, the link stays the same
 - **Revoke anytime** — disable any link from the admin dashboard
 - **Private storage** — upload files for yourself; download directly without generating a share link
 - **In-app updates** — one-click update from the admin dashboard

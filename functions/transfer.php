@@ -620,6 +620,70 @@ function transfer_revoke(string $token): bool
     }
 }
 
+// ── Edit transfer ─────────────────────────────────────────────────────────────
+
+/**
+ * Change expiry date (Y-m-d, valid until end of day) and download limit.
+ * Unchanged values are left untouched. Revoked transfers stay revoked.
+ *
+ * @return array ['error' => string] or ['meta' => array, 'changes' => array]
+ */
+function transfer_update(string $token, string $expires_date, ?int $max_downloads): array
+{
+    $tz   = new DateTimeZone(date_default_timezone_get());
+    $date = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $expires_date)
+        ? DateTimeImmutable::createFromFormat('!Y-m-d', $expires_date, $tz)
+        : false;
+    if (!$date || $date->format('Y-m-d') !== $expires_date) {
+        return ['error' => 'Invalid expiry date.'];
+    }
+
+    $lock = transfer_lock($token);
+    if (!$lock) return ['error' => 'Transfer not found.'];
+    try {
+        $meta = transfer_load($token);
+        if (!$meta) return ['error' => 'Transfer not found.'];
+        if ($meta['revoked'] ?? false) {
+            return ['error' => 'Revoked transfers cannot be edited.'];
+        }
+
+        $changes = [];
+
+        $old_expires = (new DateTimeImmutable($meta['expires_at']))->setTimezone($tz);
+        if ($old_expires->format('Y-m-d') !== $expires_date) {
+            $today = new DateTimeImmutable('today', $tz);
+            if ($date < $today) {
+                return ['error' => 'The expiry date must not be in the past.'];
+            }
+            if ($date > $today->modify('+365 days')) {
+                return ['error' => 'The expiry date must be at most 365 days from today.'];
+            }
+            $new_expires = $date->setTime(23, 59, 59)->format('c');
+            $changes['expires_old'] = $meta['expires_at'];
+            $changes['expires_new'] = $new_expires;
+            $meta['expires_at']     = $new_expires;
+        }
+
+        $old_max = $meta['max_downloads'] ?? null;
+        if ($old_max !== $max_downloads) {
+            $count = (int)($meta['download_count'] ?? 0);
+            if ($max_downloads !== null && $max_downloads <= $count) {
+                return ['error' => 'The download limit must be higher than the number of downloads so far (' . $count . ').'];
+            }
+            $changes['max_old']    = $old_max;
+            $changes['max_new']    = $max_downloads;
+            $meta['max_downloads'] = $max_downloads;
+        }
+
+        if ($changes && !transfer_write_meta($token, $meta)) {
+            return ['error' => 'The change could not be saved.'];
+        }
+        return ['meta' => $meta, 'changes' => $changes];
+    } finally {
+        transfer_unlock($lock);
+    }
+}
+
 // ── Transfer löschen ─────────────────────────────────────────────────────────
 
 function transfer_delete(string $token): bool
