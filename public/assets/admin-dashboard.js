@@ -55,6 +55,7 @@ function inlineConfirm(btn) {
 
 function initEditModal() {
     var modal   = document.getElementById('edit-modal');
+    if (!modal) return; // the dialog only exists on the dashboard, but this script also runs on the storage page
     var expires = document.getElementById('edit-expires');
     var max     = document.getElementById('edit-max');
     var chips   = modal.querySelectorAll('[data-add-days]');

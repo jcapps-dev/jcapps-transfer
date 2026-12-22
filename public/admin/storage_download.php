@@ -33,14 +33,13 @@ if (!$real_base || !$real_file || !str_starts_with($real_file, $real_base . '/')
     exit('Access denied.');
 }
 
-$finfo    = new finfo(FILEINFO_MIME_TYPE);
-$mime     = $finfo->file($real_file) ?: 'application/octet-stream';
-$filesize = filesize($real_file);
+$finfo = new finfo(FILEINFO_MIME_TYPE);
+$mime  = $finfo->file($real_file) ?: 'application/octet-stream';
 
-header('Content-Type: ' . $mime);
-header('Content-Length: ' . $filesize);
-header('Content-Disposition: attachment; filename="' . str_replace('"', '', $name) . '"');
-header('Cache-Control: private, no-cache');
-header('X-Content-Type-Options: nosniff');
+// Release the session, otherwise a large download blocks the admin interface
+session_write_close();
+set_time_limit(0);
+if (ob_get_level() > 0) ob_end_clean();
 
-readfile($real_file);
+$ascii_name = str_replace(['"', '\\'], '', $name);
+transfer_send_range($real_file, $mime, 'attachment; filename="' . $ascii_name . '"; filename*=UTF-8\'\'' . rawurlencode($name));

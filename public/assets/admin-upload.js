@@ -184,9 +184,35 @@ async function uploadChunked(form) {
     var submitBtn = document.getElementById('submit-btn');
     var errorEl   = document.getElementById('error-msg');
 
+    var btnHtml   = submitBtn.innerHTML;
+    function resetBtn() { submitBtn.disabled = false; submitBtn.innerHTML = btnHtml; }
+
     submitBtn.disabled = true;
     submitBtn.textContent = 'Uploading…';
     if (errorEl) errorEl.style.display = 'none';
+
+    // Check types up front so a rejection does not come only after the whole upload
+    if (!form.dataset.finalizeUrl) {
+        for (var k = 0; k < selectedFiles.length; k++) {
+            var checkFd = new FormData();
+            checkFd.append('csrf_token', csrf);
+            checkFd.append('name', selectedFiles[k].name);
+            checkFd.append('head', selectedFiles[k].slice(0, 1048576), 'head');
+            var check;
+            try {
+                check = await (await fetch('upload_check.php', { method: 'POST', body: checkFd })).json();
+            } catch (e) {
+                showError('Network error while checking "' + selectedFiles[k].name + '".');
+                resetBtn();
+                return;
+            }
+            if (!check.ok) {
+                showError(check.error || 'Unknown error');
+                resetBtn();
+                return;
+            }
+        }
+    }
 
     var filesMeta = [];
 
@@ -218,13 +244,13 @@ async function uploadChunked(form) {
                 data = await resp.json();
             } catch (e) {
                 showError('Network error uploading "' + file.name + '".');
-                submitBtn.disabled = false;
+                resetBtn();
                 return;
             }
 
             if (!data.ok) {
                 showError('Upload error: ' + (data.error || 'Unknown error'));
-                submitBtn.disabled = false;
+                resetBtn();
                 return;
             }
 
@@ -264,13 +290,13 @@ async function uploadChunked(form) {
         result = await resp.json();
     } catch (e) {
         showError('Network error finalizing upload.');
-        submitBtn.disabled = false;
+        resetBtn();
         return;
     }
 
     if (!result.ok) {
         showError('Error: ' + (result.error || 'Unknown error'));
-        submitBtn.disabled = false;
+        resetBtn();
         return;
     }
 

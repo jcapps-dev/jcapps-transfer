@@ -60,6 +60,7 @@ function storage_sanitize_filename(string $raw): string {
 
 // Sanitize filenames and check for duplicates upfront
 $files_to_save = [];
+$used_names    = [];
 foreach ($raw_files as $rf) {
     $file_idx     = (int)($rf['file_index']   ?? -1);
     $total_chunks = (int)($rf['total_chunks'] ?? 0);
@@ -71,7 +72,7 @@ foreach ($raw_files as $rf) {
         die(json_encode(['error' => 'Invalid file metadata']));
     }
 
-    $safe_name = storage_sanitize_filename($raw_name);
+    $safe_name = transfer_unique_name(storage_sanitize_filename($raw_name), $used_names);
     $dest_path = STORAGE_DIR . '/' . $safe_name;
 
     if (is_dir(STORAGE_DIR) && is_file($dest_path)) {
@@ -101,31 +102,12 @@ $total_size = 0;
 
 foreach ($files_to_save as $f) {
     $assembled_path = $chunk_dir . '/assembled_' . $f['file_index'] . '.dat';
-    $fp = fopen($assembled_path, 'wb');
-    if (!$fp) {
+    $asm_error      = transfer_assemble_chunks($chunk_dir, $f['file_index'], $f['total_chunks'], $assembled_path);
+    if ($asm_error !== null) {
         transfer_delete_dir($chunk_dir);
-        http_response_code(500);
-        die(json_encode(['error' => 'Assembly failed']));
+        http_response_code($asm_error[0]);
+        die(json_encode(['error' => $asm_error[1]]));
     }
-
-    for ($c = 0; $c < $f['total_chunks']; $c++) {
-        $part = $chunk_dir . '/' . $f['file_index'] . '_' . sprintf('%05d', $c) . '.part';
-        if (!is_file($part)) {
-            fclose($fp);
-            transfer_delete_dir($chunk_dir);
-            http_response_code(400);
-            die(json_encode(['error' => 'Chunk missing (' . $f['file_index'] . '_' . $c . ')']));
-        }
-        $data = file_get_contents($part);
-        if ($data === false) {
-            fclose($fp);
-            transfer_delete_dir($chunk_dir);
-            http_response_code(500);
-            die(json_encode(['error' => 'Could not read chunk']));
-        }
-        fwrite($fp, $data);
-    }
-    fclose($fp);
 
     $size        = filesize($assembled_path);
     $total_size += $size;

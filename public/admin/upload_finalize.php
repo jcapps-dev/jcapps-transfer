@@ -79,32 +79,12 @@ foreach ($raw_files as $rf) {
     }
 
     $assembled_path = $chunk_dir . '/assembled_' . $file_idx . '.dat';
-    $fp = fopen($assembled_path, 'wb');
-    if (!$fp) {
+    $asm_error      = transfer_assemble_chunks($chunk_dir, $file_idx, $total_chunks, $assembled_path);
+    if ($asm_error !== null) {
         transfer_delete_dir($chunk_dir);
-        http_response_code(500);
-        die(json_encode(['error' => 'Assembly failed']));
+        http_response_code($asm_error[0]);
+        die(json_encode(['error' => $asm_error[1]]));
     }
-
-    for ($c = 0; $c < $total_chunks; $c++) {
-        $part = $chunk_dir . '/' . $file_idx . '_' . sprintf('%05d', $c) . '.part';
-        if (!is_file($part)) {
-            fclose($fp);
-            transfer_delete_dir($chunk_dir);
-            http_response_code(400);
-            die(json_encode(['error' => 'Chunk missing (' . $file_idx . '_' . $c . ')']));
-        }
-        $data = file_get_contents($part);
-        if ($data === false) {
-            fclose($fp);
-            transfer_delete_dir($chunk_dir);
-            http_response_code(500);
-            die(json_encode(['error' => 'Chunk could not be read']));
-        }
-        fwrite($fp, $data);
-    }
-    fclose($fp);
-    chmod($assembled_path, 0600);
 
     $size        = filesize($assembled_path);
     $total_size += $size;

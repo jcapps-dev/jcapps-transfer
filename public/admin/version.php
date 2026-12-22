@@ -1,1 +1,1 @@
-<?php define('APP_VERSION', '1.4.0');
+<?php define('APP_VERSION', '1.4.1');

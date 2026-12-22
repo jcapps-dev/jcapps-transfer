@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.4.1] — 2026-12-22
+
+### Fixes
+
+- **Storage: delete confirmation works again.** Since 1.4.0 a script error on the storage page made files get deleted without asking first.
+- **Files with the same name are no longer lost in the ZIP:** two files called `plan.pdf` in one transfer used to overwrite each other. They are now numbered (`plan (2).pdf`), also when uploading to storage.
+- **Full disk is detected:** uploads, assembled files and ZIP archives are checked for complete writes. Previously a truncated file could end up in a finished transfer.
+- **Storage downloads** can be resumed and no longer block the admin interface while running.
+- The upload button gets its label back after a failed upload.
+
+### Improvement
+
+- **More file types:** DWG, RAR, Outlook/e-mail files (.msg, .eml), XML and HEIC are now accepted.
+- **File types are checked before the upload starts**, not only after the whole file has been transferred.
+
 ## [1.4.0] — 2026-12-22
 
 ### Feature

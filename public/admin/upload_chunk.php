@@ -80,6 +80,11 @@ if (!move_uploaded_file($chunk_file['tmp_name'], $chunk_path)) {
     die(json_encode(['error' => 'Chunk could not be saved']));
 }
 chmod($chunk_path, 0600);
+if (filesize($chunk_path) !== $chunk_file['size']) {
+    unlink($chunk_path);
+    http_response_code(500);
+    die(json_encode(['error' => 'Chunk could not be saved completely (check free disk space on the server).']));
+}
 
 // Cumulative size check (running total in _size.dat, flock-protected)
 $max_bytes = (int)($config['max_filesize_mb'] ?? 200) * 1048576;

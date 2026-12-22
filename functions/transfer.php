@@ -72,6 +72,8 @@ function transfer_check_mimetype(string $tmp_path): bool
         'application/x-zip-compressed',
         'application/x-zip',
         'application/x-rar-compressed',
+        'application/x-rar',
+        'application/vnd.rar',
         'application/x-7z-compressed',
         'application/gzip',
         'application/x-tar',
@@ -81,9 +83,21 @@ function transfer_check_mimetype(string $tmp_path): bool
         'image/gif',
         'image/webp',
         'image/tiff',
+        'image/heic',
+        'image/heif',
+        // CAD
+        'image/vnd.dwg',
+        'image/vnd.dxf',
+        // E-mail (.eml, Outlook .msg)
+        'message/rfc822',
+        'application/vnd.ms-outlook',
+        'application/x-ole-storage',
+        'application/CDFV2',
         // Text
         'text/plain',
         'text/csv',
+        'text/xml',
+        'application/xml',
         // Video
         'video/mp4',
         'video/quicktime',
@@ -183,6 +197,57 @@ function transfer_create(array $files, ?string $password, ?int $max_downloads, i
     return ['token' => $token, 'meta' => $meta];
 }
 
+// ── Unique file names ────────────────────────────────────────────────────────
+
+/**
+ * Assign a unique file name: plan.pdf, plan (2).pdf, …
+ * Case-insensitive (Windows would otherwise overwrite on extraction).
+ */
+function transfer_unique_name(string $name, array &$used): string
+{
+    $ext       = pathinfo($name, PATHINFO_EXTENSION);
+    $base      = $ext !== '' ? mb_substr($name, 0, -mb_strlen('.' . $ext)) : $name;
+    $candidate = $name;
+    for ($i = 2; isset($used[mb_strtolower($candidate)]); $i++) {
+        $candidate = $base . ' (' . $i . ')' . ($ext !== '' ? '.' . $ext : '');
+    }
+    $used[mb_strtolower($candidate)] = true;
+    return $candidate;
+}
+
+// ── Assemble chunks ──────────────────────────────────────────────────────────
+
+/**
+ * Assemble the chunks of one file. Every write is checked so that a full disk
+ * never produces a truncated file that looks complete.
+ *
+ * @return array|null null on success, otherwise [HTTP code, error message]
+ */
+function transfer_assemble_chunks(string $chunk_dir, int $file_idx, int $total_chunks, string $dest): ?array
+{
+    $write_error = [500, 'File could not be saved completely (check free disk space on the server).'];
+
+    $out = fopen($dest, 'wb');
+    if (!$out) return $write_error;
+
+    for ($c = 0; $c < $total_chunks; $c++) {
+        $part = $chunk_dir . '/' . $file_idx . '_' . sprintf('%05d', $c) . '.part';
+        if (!is_file($part)) {
+            fclose($out);
+            return [400, 'Chunk missing (' . $file_idx . '_' . $c . ')'];
+        }
+        $data = file_get_contents($part);
+        if ($data === false || fwrite($out, $data) !== strlen($data)) {
+            fclose($out);
+            return $write_error;
+        }
+    }
+
+    if (!fflush($out) || !fclose($out)) return $write_error;
+    chmod($dest, 0600);
+    return null;
+}
+
 // ── Create transfer from assembled paths ─────────────────────────────────────
 
 function transfer_create_from_paths(array $files, ?string $password, ?int $max_downloads, int $lifetime_days): array
@@ -202,9 +267,10 @@ function transfer_create_from_paths(array $files, ?string $password, ?int $max_d
     }
 
     $stored_files = [];
+    $used_names   = [];
 
     foreach ($files as $file) {
-        $original_name = transfer_sanitize_filename($file['name']);
+        $original_name = transfer_unique_name(transfer_sanitize_filename($file['name']), $used_names);
 
         if (transfer_check_extension_blacklist($original_name)) {
             transfer_delete_dir($transfer_dir);
@@ -431,13 +497,22 @@ function transfer_stream_file(array $meta): void
             http_response_code(500);
             die('ZIP could not be created.');
         }
+        $used_names = [];
+        $zip_ok     = true;
         foreach ($files as $f) {
-            $src = TRANSFER_BASE . '/' . $token . '/files/' . $f['stored_name'];
-            if (is_file($src)) {
-                $zip->addFile($src, basename($f['original_name']));
-            }
+            $src    = TRANSFER_BASE . '/' . $token . '/files/' . $f['stored_name'];
+            $zip_ok = $zip_ok && is_file($src)
+                && $zip->addFile($src, transfer_unique_name(basename($f['original_name']), $used_names));
         }
-        $zip->close();
+        // Never deliver or cache an incomplete archive
+        if (!$zip->close() || !$zip_ok || !is_file($zip_path)) {
+            @unlink($zip_path);
+            flock($zip_lock, LOCK_UN);
+            fclose($zip_lock);
+            error_log('ZIP failed: ' . substr($token, 0, 8));
+            http_response_code(500);
+            die('ZIP could not be created.');
+        }
         chmod($zip_path, 0600);
     }
     flock($zip_lock, LOCK_UN);
